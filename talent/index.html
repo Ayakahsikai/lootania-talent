@@ -767,18 +767,27 @@ const IC_FADE={...IC_MAT(.62,.55,'brightness(0.62) saturate(0.55) opacity(0.15)'
 // 瀏覽器支援 canvas filter 時由繪圖引擎直接套濾鏡（快）；不支援時（較舊的 Safari）改用 JS 逐點計算，結果相同
 const IC_CANVAS_FILTER=(()=>{ try{ const c=document.createElement('canvas'); c.width=c.height=1; const x=c.getContext('2d'); if(!('filter' in x)) return false;
   x.filter='brightness(0.5)'; x.fillStyle='#fff'; x.fillRect(0,0,1,1); const v=x.getImageData(0,0,1,1).data[0]; return v>100&&v<160; }catch(e){ return false; } })();
+/* 官方圖示（iconSheet.raw）：合圖本身就是「未點」狀態，另有一張「已點」合圖（iconSheet.on），不再套暗／亮濾鏡；
+   「已點」合圖第一次需要時才下載。 */
+const IC_RAW={b:1,m:[1,0,0,0,1,0,0,0,1]};
+function icLoadOn(){ const P=icPix; if(!P||!P.raw||!P.onSrc||P.imgOn||P.onLoading) return; P.onLoading=true; const job=icBakeJob, im=new Image();
+  im.onload=()=>{ if(job!==icBakeJob||icPix!==P) return; P.imgOn=im; applyIconHrefs(); };
+  im.onerror=()=>{ if(icPix===P) P.onSrc=null; };   // 讀不到「已點」合圖：維持未點圖示
+  im.src=P.onSrc; }
 function icSheetFor(v){
   const P=icPix; if(P.sheets.has(v)) return P.sheets.get(v);
+  let img=P.img, css=v.css, mx=v;
+  if(P.raw){ if(v===IC_ON){ if(!P.imgOn){ icLoadOn(); return null; } img=P.imgOn; } css=v===IC_FADE?'opacity(0.15)':'none'; mx={...IC_RAW,alpha:v.alpha}; }
   const cv=document.createElement('canvas'); cv.width=P.W; cv.height=P.H; const x=cv.getContext('2d');
-  if(IC_CANVAS_FILTER){ x.filter=v.css; x.drawImage(P.img,0,0); }
-  else { x.drawImage(P.img,0,0); const d=x.getImageData(0,0,P.W,P.H), a=d.data, {b,m}=v;
-    const al=v.alpha||1;
+  if(IC_CANVAS_FILTER){ x.filter=css; x.drawImage(img,0,0); }
+  else { x.drawImage(img,0,0); const d=x.getImageData(0,0,P.W,P.H), a=d.data, {b,m}=mx, v2=mx;
+    const al=v2.alpha||1;
     for(let k=0;k<a.length;k+=4){ const r=a[k]*b,g=a[k+1]*b,bl=a[k+2]*b; a[k]=m[0]*r+m[1]*g+m[2]*bl; a[k+1]=m[3]*r+m[4]*g+m[5]*bl; a[k+2]=m[6]*r+m[7]*g+m[8]*bl; a[k+3]*=al; }
     x.putImageData(d,0,0); }
   P.sheets.set(v,cv); return cv;
 }
-function icVariant(i,v){ const P=icPix, x=P.cv.getContext('2d'), c=P.c;
-  x.clearRect(0,0,c,c); x.drawImage(icSheetFor(v),(i%P.cols)*c,Math.floor(i/P.cols)*c,c,c,0,0,c,c); return P.cv.toDataURL('image/png'); }
+function icVariant(i,v){ const P=icPix, x=P.cv.getContext('2d'), c=P.c, sv=icSheetFor(v); if(!sv) return null;
+  x.clearRect(0,0,c,c); x.drawImage(sv,(i%P.cols)*c,Math.floor(i/P.cols)*c,c,c,0,0,c,c); return P.cv.toDataURL('image/png'); }
 /* 主要做法（快）：整張合圖先套好「暗」「亮」兩種濾鏡，各存成一個 blob 網址；每顆圖示用 <svg viewBox> 只露出自己那一格。
    整張圖只解碼一次，載入約 0.2 秒。若瀏覽器不允許 blob 圖片（例如部分內嵌環境），改用備援：每顆圖示各自一張小圖。 */
 let icMode='sheet', icURL=null;
@@ -789,7 +798,7 @@ function bakeIcons(sh){
   ldChip('準備天賦圖示…');
   const img=new Image();
   img.onload=()=>{ if(job!==icBakeJob) return;
-    icPix={img,W:img.naturalWidth,H:img.naturalHeight,c:sh.cell,cols:sh.cols,sheets:new Map(),cv:Object.assign(document.createElement('canvas'),{width:sh.cell,height:sh.cell})};
+    icPix={img,W:img.naturalWidth,H:img.naturalHeight,c:sh.cell,cols:sh.cols,raw:!!sh.raw,onSrc:sh.on||null,sheets:new Map(),cv:Object.assign(document.createElement('canvas'),{width:sh.cell,height:sh.cell})};
     let cv; try{ cv=icSheetFor(IC_DIM); }catch(e){ ldChip(''); return; }   // 讀不到像素（極少數環境）：圖示維持空白圓底
     const fallback=()=>{ if(job!==icBakeJob) return; icMode='icon'; icBoard=null; renderIcons(); bakePerIcon(job,sh); };
     try{ cv.toBlob(bl=>{ if(job!==icBakeJob) return; if(!bl){ fallback(); return; }
@@ -803,7 +812,8 @@ function bakeIcons(sh){
 const icPending=new Set();
 function extraSheetURL(key,v){   // 亮版（有節點被點亮時）、淡版（搜尋時）：第一次需要時才做
   if(!icURL||icURL[key]||icPending.has(key)||!icPix) return; icPending.add(key); const job=icBakeJob;
-  try{ icSheetFor(v).toBlob(bl=>{ icPending.delete(key); if(job!==icBakeJob||!bl||!icURL) return; icURL[key]=URL.createObjectURL(bl); applyIconHrefs(); },'image/png'); }catch(e){ icPending.delete(key); }
+  const sv=icSheetFor(v); if(!sv){ icPending.delete(key); return; }
+  try{ sv.toBlob(bl=>{ icPending.delete(key); if(job!==icBakeJob||!bl||!icURL) return; icURL[key]=URL.createObjectURL(bl); applyIconHrefs(); },'image/png'); }catch(e){ icPending.delete(key); }
 }
 // 先用整張合圖快速顯示，之後在背景把每顆圖示做成獨立小圖、全部解碼完成後一次換上：
 // 平移縮放時畫小圖比每格都從大合圖裁切省力（手機上差約 30%），換的時候不會閃。
@@ -951,18 +961,18 @@ const COND_DEFS=[
   // weapons: all weapon words in one stat form a single OR-group ("使用A或B時")
   ['短劍','weapon',/短劍/],['拳套','weapon',/拳套/],['弓弩','weapon',/弓弩/],['短杖','weapon',/短杖/],['長杖','weapon',/長杖/],
   ['單手劍','weapon',/單手劍/],['雙手劍','weapon',/雙手劍|單手劍\/單手斧或雙手劍/],['單手斧','weapon',/單手斧/],['雙手斧','weapon',/雙手斧/],
-  ['單手棍','weapon',/單手棍/],['雙手棍','weapon',/雙手棍/],['槍矛','weapon',/槍矛/],
+  ['單手棍','weapon',/單手棍/],['雙手棍','weapon',/雙手棍/],['槍矛','weapon',/槍矛/],['指揮棒','weapon',/指揮棒/],
   ['盾牌','weapon',/(?<!不)使用盾牌|持盾/],['不持盾','weapon',/不使用盾牌/],['雙持','weapon',/雙持/],
   ['單手武器','weapon',/單手(武器|攻擊)/],['雙手武器','weapon',/雙手(武器|攻擊)/],['箭矢/飛鏢','weapon',/箭矢(或|和)飛鏢/],
   // skill types: each one is its own AND requirement
   ['攻擊','skill',/^(攻擊(?!力|速度|與)|.*攻擊技能|.*攻擊造成|.*攻擊傷害)/],['法術','skill',/法術/],['近戰','skill',/近戰/],['投射物','skill',/投射物/],
-  ['投擲','skill',/投擲/],['召喚物','skill',/召喚物/],['血魔法','skill',/血魔法/],['連擊','skill',/連擊/],['範圍','skill',/範圍技能/],
+  ['投擲','skill',/投擲/],['召喚物','skill',/召喚物/],['血魔法','skill',/血魔法/],['連擊','skill',/連擊/],['範圍','skill',/範圍(技能|傷害)/],
   ['引導','skill',/引導/],['單體','skill',/單體/],['位移','skill',/瞬間移動|位移技能/],['增益','skill',/增益/],['詛咒','skill',/詛咒/],
-  ['附魔','skill',/附魔/],['荊棘','skill',/荊棘/],['指定技能','skill',/指定技能/],
+  ['附魔','skill',/附魔/],['荊棘','skill',/荊棘/],['指定技能','skill',/指定(技能|傷害)/],
   ['火焰技能','skill',/火焰技能/],['冰冷技能','skill',/冰冷技能/],['閃電技能','skill',/閃電技能/],['毒素技能','skill',/毒素技能/],['神聖技能','skill',/神聖技能/],
   // states
   ['暴擊時','state',/(?<!非)暴擊時(?!不再)/],['對流血目標','state',/對流血的目標/],['對致盲目標','state',/致盲目標/],['對冰凍目標','state',/被冰凍目標/],
-  ['在空中','state',/當你在空中/],['貧血','state',/貧血時/],['近期格擋','state',/曾經格擋/],['高生命目標','state',/對生命值.*以上目標/],
+  ['在空中','state',/當你在空中/],['貧血','state',/貧血時/],['近期格擋','state',/曾經格擋|格擋後/],['高生命目標','state',/對生命值.*以上目標/],
 ].map(([id,group,re])=>({id,group,re}));
 const CONDS_BY_ID=new Map(COND_DEFS.map(d=>[d.id,d]));
 const CATS=[
@@ -1014,7 +1024,7 @@ var skEnchant=false, skRules={ench:false,ninja:false};
 // 附魔技能：標籤含【附魔】，或名稱／說明提到「附魔」（例如飛毒殺說明「附魔一次只能開啟一種」），或列在 ENCHANT_NAMES（資料說明還沒填時的保底）
 const ENCHANT_NAMES=['飛毒殺'];
 const isEnchantSkill=s=>(s.tags||[]).includes('附魔')||ENCHANT_NAMES.includes(s.name)||/附魔/.test((s.name||'')+' '+(s.desc||''));
-const RE_ENCH=/啟用附魔技能時/, RE_ENCH_ATK=/攻擊技能倍率將同時計算攻擊力與魔法攻擊力/, RE_NINJA=/法術技能倍率將由攻擊力計算/;
+const RE_ENCH=/啟用附魔技能時/, RE_ENCH_ATK=/攻擊技能倍率將同時計算攻擊力與魔法攻擊力/, RE_NINJA=/法術技能倍率將(?:改)?由攻擊力計算/;
 // 傷害類型（只在技能頁選取技能時判定）：技能的傷害類型＝標籤裡的物理／火焰／冰冷／閃電／毒素／神聖；
 //   放了轉換型附魔（例如神聖附魔：物理傷害轉化為神聖傷害）時，物理改成該元素
 //   「物理傷害」「神聖傷害」「元素傷害」「火焰抗性穿透」這類指定傷害類型的加成，只對同類型的技能生效
@@ -2001,7 +2011,7 @@ function skResInfo(sk,r,row){ if(!r) return '';
   let m=/保留(?:\{(\d+)\}|([\d.]+))%\s*(MP|HP|EP)?/.exec(src); const resBase=m?(m[1]!=null?v[+m[1]]:+m[2]):null;
   if(asBuff!=null||(m&&resBase!=null)){ const base=asBuff!=null?asBuff:+resBase, unit=asBuff!=null?'MP':(m[3]||'MP');
     let glob=0,spec=0; try{ for(const t of totals().m.values()){ if(t.text||!t.slots[0]) continue; const val=+t.slots[0].value||0;
-      if(t.stat==='保留效率') glob+=val; else if(skResSpecOK(t.stat,sk,tags)) spec+=val; } }catch(e){}
+      if(t.stat==='保留效率'||t.stat==='技能保留效率') glob+=val; /* S1 起寫作「技能保留效率」 */ else if(skResSpecOK(t.stat,sk,tags)) spec+=val; } }catch(e){}
     const eqG=skCfg.eq.g||0, eqS=(skCfg.eq.cat&&sk.name===EQ_CAT_SKILL?EQ_CAT_RES:0)+(skCfg.eq.thorn&&[...tags].includes('荊棘')?skCfg.eq.thorn:0); const tal=glob+spec;   // 適用天賦效率（全域＋特化，無上限）
     const eff=Math.max(0,base*Math.max(0,1-(eqG+tal)/100)*Math.max(0,1-eqS/100)), fin=eff*mulR;
     if(eff===base&&mulR===1&&asBuff==null) return '';

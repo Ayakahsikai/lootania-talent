@@ -43,6 +43,11 @@
       "aliases": ["LOOTANIA Beta v 0.11.0", "LOOTANIA Beta v 0.11.1", "LOOTANIA Beta v 0.11.2", "LOOTANIA Beta v 0.11.3", "LOOTANIA Beta v 0.11.4"]
     },
     {
+      "version": "LOOTANIA S1 (11/24)",
+      "file": "talentBoard_LOOTANIA_S1_20261124.json",
+      "note": "S1 記憶航線（11/28 改版前）"
+    },
+    {
       "version": "LOOTANIA S1",
       "file": "talentBoard_LOOTANIA_S1.json",
       "note": "S1 記憶航線"

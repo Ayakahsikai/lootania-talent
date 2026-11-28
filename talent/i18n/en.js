@@ -833,7 +833,7 @@ window.LOOTANIA_TALENT_I18N.en = {
     "敏捷不再提供命中值": "DEX no longer grants Accuracy",
     "魔法射手": "Magic Archer",
     "弓弩精通": "Bow Mastery",
-    "箭矢和飛鏢上的秘藏詞綴效果": "Potential modifier effect on Arrows and Throwing Stars",
+    "箭矢和飛鏢上的秘藏詞綴效果": "Hidden Affix Effect on Arrows and Throwing Stars",
     "彈藥效果": "Ammo Effect",
     "單體傷害技能增幅": "Single Target Damage Skill Amplification",
     "一心一意": "Single-Minded",
@@ -1282,6 +1282,15 @@ window.LOOTANIA_TALENT_I18N.en = {
     "使用單手武器時傷害增幅": "Damage Multiplier while wielding a one-handed weapon",
     "裝備箭矢或飛鏢時傷害": "Damage while Arrows or Throwing Stars are equipped",
     "彈藥精通": "Ammo Mastery",
-    "裝備箭矢或飛鏢時攻擊投射物距離": "Attack Projectile Range while Arrows or Throwing Stars are equipped"
+    "裝備箭矢或飛鏢時攻擊投射物距離": "Attack Projectile Range while Arrows or Throwing Stars are equipped",
+    "目標身上每有1種元素異常狀態受到的元素傷害增幅": "Elemental Damage Multiplier against a target for each Elemental Ailment on it",
+    "對身上沒有元素異常狀態的目標傷害增幅": "Damage Multiplier against targets without an Elemental Ailment",
+    "移動速度與移動速度上限": "Move Speed and Max Move Speed",
+    "無法造成非神聖傷害": "Cannot deal non-Holy damage",
+    "弓弩和拳套上的秘藏詞綴效果無效": "Hidden Affixes on Bows and Claws have no effect",
+    "使用雙手武器時對BOSS或暈眩的目標傷害增幅": "Damage Multiplier vs Bosses or Stunned Targets while wielding a two-handed weapon",
+    "使用雙手武器時對BOSS或暈眩的目標傷害": "Damage vs Bosses or Stunned Targets while wielding a two-handed weapon",
+    "使用雙手武器時暈眩機率": "Stun Chance while wielding a two-handed weapon",
+    "雙手武器暈眩增傷": "Two-Handed Weapon Stun Damage"
   }
 };

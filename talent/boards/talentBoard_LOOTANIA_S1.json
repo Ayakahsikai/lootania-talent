@@ -9,7 +9,7 @@
  "versionNote": "S1 記憶航線",
  "id": "board-s1",
  "name": "天賦盤（S1 遊戲資料）",
- "source": "RootDesk/MyDesk/DataSet/TalentTree.csv (2026-11-24T15:19:19.524Z)",
+ "source": "RootDesk/MyDesk/DataSet/TalentTree.csv (2026-11-28T04:35:57.238Z)",
  "nodes": [
   {
    "id": "s1_1",
@@ -581,7 +581,7 @@
     }
    ],
    "name": "智力",
-   "icon": 21,
+   "icon": 393,
    "iconSize": 5.23
   },
   {
@@ -599,7 +599,7 @@
     }
    ],
    "name": "智力",
-   "icon": 21,
+   "icon": 393,
    "iconSize": 5.23
   },
   {
@@ -1686,7 +1686,7 @@
     }
    ],
    "name": "智力",
-   "icon": 21,
+   "icon": 393,
    "iconSize": 5.23
   },
   {
@@ -1961,13 +1961,13 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "對受到元素異常狀態的目標元素傷害增幅",
-     "value": 10,
+     "stat": "目標身上每有1種元素異常狀態受到的元素傷害增幅",
+     "value": 6,
      "unit": "percent"
     },
     {
-     "stat": "目標身上每有一種不同的元素異常狀態再{v}",
-     "value": 5,
+     "stat": "對身上沒有元素異常狀態的目標傷害增幅",
+     "value": -10,
      "unit": "percent"
     }
    ],
@@ -1985,8 +1985,13 @@
    "modifiers": [
     {
      "stat": "使用弓弩時攻擊投射物數量",
-     "value": 3,
+     "value": 2,
      "unit": "flat"
+    },
+    {
+     "stat": "移動速度與移動速度上限",
+     "value": 20,
+     "unit": "percent"
     },
     {
      "stat": "無法使用召喚物技能",
@@ -2013,7 +2018,7 @@
     },
     {
      "stat": "保留{v}MP",
-     "value": 35,
+     "value": 30,
      "unit": "numpct"
     }
    ],
@@ -2177,7 +2182,7 @@
     }
    ],
    "name": "智力",
-   "icon": 21,
+   "icon": 393,
    "iconSize": 5.23
   },
   {
@@ -2267,7 +2272,7 @@
     }
    ],
    "name": "智力",
-   "icon": 21,
+   "icon": 393,
    "iconSize": 5.23
   },
   {
@@ -2285,7 +2290,7 @@
     }
    ],
    "name": "智力",
-   "icon": 21,
+   "icon": 393,
    "iconSize": 5.23
   },
   {
@@ -3647,7 +3652,7 @@
     }
    ],
    "name": "智慧提升",
-   "icon": 72,
+   "icon": 394,
    "iconSize": 6.6
   },
   {
@@ -3755,7 +3760,7 @@
     }
    ],
    "name": "智慧提升",
-   "icon": 72,
+   "icon": 394,
    "iconSize": 6.6
   },
   {
@@ -6025,12 +6030,12 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "弓弩和拳套上的秘藏能力效果無效",
+     "stat": "弓弩和拳套上的秘藏詞綴效果無效",
      "value": 0,
      "unit": "text"
     },
     {
-     "stat": "箭矢和飛鏢上的秘藏能力效果",
+     "stat": "箭矢和飛鏢上的秘藏詞綴效果",
      "value": 160,
      "unit": "percent"
     }
@@ -8222,20 +8227,20 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "傷害增幅",
-     "value": -10,
-     "unit": "percent"
-    },
-    {
      "stat": "每啟用{v}種增益技能，獲得神聖技能傷害增幅{v}",
      "value": 1,
      "unit": "num",
      "extra": [
       {
-       "value": 5,
+       "value": 6,
        "unit": "percent"
       }
      ]
+    },
+    {
+     "stat": "無法造成非神聖傷害",
+     "value": 0,
+     "unit": "text"
     }
    ],
    "name": "聖禱者",
@@ -8681,7 +8686,7 @@
     }
    ],
    "name": "智力",
-   "icon": 21,
+   "icon": 393,
    "iconSize": 5.23
   },
   {
@@ -9400,7 +9405,7 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "箭矢和飛鏢上的秘藏能力效果",
+     "stat": "箭矢和飛鏢上的秘藏詞綴效果",
      "value": 10,
      "unit": "percent"
     }
@@ -9418,7 +9423,7 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "箭矢和飛鏢上的秘藏能力效果",
+     "stat": "箭矢和飛鏢上的秘藏詞綴效果",
      "value": 10,
      "unit": "percent"
     }
@@ -9436,7 +9441,7 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "箭矢和飛鏢上的秘藏能力效果",
+     "stat": "箭矢和飛鏢上的秘藏詞綴效果",
      "value": 10,
      "unit": "percent"
     }
@@ -9454,7 +9459,7 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "箭矢和飛鏢上的秘藏能力效果",
+     "stat": "箭矢和飛鏢上的秘藏詞綴效果",
      "value": 10,
      "unit": "percent"
     }
@@ -12008,7 +12013,7 @@
      "unit": "percent"
     },
     {
-     "stat": "每秒恢復MP{v}最大MP",
+     "stat": "每秒MP恢復{v}最大MP",
      "value": 1,
      "unit": "percent"
     },
@@ -14036,12 +14041,12 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "使用雙手武器時連擊技能段數",
-     "value": 1,
-     "unit": "flat"
+     "stat": "使用雙手武器時對BOSS或暈眩的目標傷害增幅",
+     "value": 8,
+     "unit": "percent"
     }
    ],
-   "name": "戰鬥節奏",
+   "name": "重擊",
    "icon": 308,
    "iconSize": 6.6
   },
@@ -14054,13 +14059,13 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "使用雙手武器時攻擊速度",
-     "value": 6,
+     "stat": "使用雙手武器時對BOSS或暈眩的目標傷害",
+     "value": 15,
      "unit": "percent"
     }
    ],
-   "name": "雙手武器攻擊速度",
-   "icon": 37,
+   "name": "雙手武器暈眩增傷",
+   "icon": 309,
    "iconSize": 5.23
   },
   {
@@ -14072,13 +14077,13 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "使用雙手武器時連擊傷害",
+     "stat": "使用雙手武器時暈眩機率",
      "value": 15,
      "unit": "percent"
     }
    ],
-   "name": "雙手武器連擊傷害",
-   "icon": 309,
+   "name": "雙手武器暈眩機率",
+   "icon": 395,
    "iconSize": 5.23
   },
   {
@@ -14090,13 +14095,13 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "使用雙手武器時連擊傷害",
+     "stat": "使用雙手武器時暈眩機率",
      "value": 15,
      "unit": "percent"
     }
    ],
-   "name": "雙手武器連擊傷害",
-   "icon": 309,
+   "name": "雙手武器暈眩機率",
+   "icon": 395,
    "iconSize": 5.23
   },
   {
@@ -17927,7 +17932,7 @@
    "confidence": "verified",
    "modifiers": [],
    "name": "法師之路",
-   "icon": 387,
+   "icon": 396,
    "iconSize": 8.98,
    "cls": "Magician"
   },
@@ -23527,7 +23532,7 @@
    }
   }
  ],
- "updatedAt": "2026-11-24T15:19:19.524Z",
+ "updatedAt": "2026-11-28T04:35:57.238Z",
  "progression": {
   "maxLevel": 100,
   "perLevel": 1,

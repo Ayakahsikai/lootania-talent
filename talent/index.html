@@ -1947,8 +1947,18 @@ async function openBuild(s){
   if(MANIFEST&&v&&!isLatest(v)) offerLatest('build');
   else toast(`已讀取流派：${v||board.version||''}，${spent()} 點${nn&&!noteAuto?`。有 ${nn} 則備註，按「備註」查看`:''}`);
 }
+// 分享碼解出來的 id 一律是 n＋數字；盤面的 id 用別的寫法（例如 S1 的 s1_123）時換成盤面的寫法
+function normBuildIds(s){
+  const m0=board.nodes[0]&&/^(.*?)\d+$/.exec(board.nodes[0].id), pfx=m0?m0[1]:'n';
+  if(pfx==='n') return s;
+  const f=id=>{ id=String(id); if(byId.has(id)) return id; const m=/^n(\d+)$/.exec(id); return m&&byId.has(pfx+m[1])?pfx+m[1]:id; };
+  const fp=l=>Array.isArray(l)?l.map(x=>Array.isArray(x)?[f(x[0]),x[1]]:x):l;
+  return {...s, start:s.start&&f(s.start), alloc:s.alloc.map(f), picks:fp(s.picks),
+    stages:Array.isArray(s.stages)?s.stages.map(t=>t&&Array.isArray(t.alloc)?{...t,alloc:t.alloc.map(f),picks:fp(t.picks)}:t):s.stages};
+}
 function applyBuild(s,quiet){
   if(!s||!Array.isArray(s.alloc)) throw new Error('不是配點檔案');
+  s=normBuildIds(s);
   const miss=s.alloc.filter(id=>!byId.has(id));
   playHist.length=0; playFuture.length=0; updUndoBtns();
   { const st=s.alloc.find(id=>isStart(id)&&byId.has(id)); alloc=new Set(s.alloc.filter(id=>byId.has(id)&&(!isStart(id)||id===st))); } picks=new Map((s.picks||[]).filter(([id])=>alloc.has(id)));
@@ -2508,7 +2518,8 @@ async function decodeShareZ(code){
 }
 function vPush(a,n){ n=Math.max(0,Math.floor(n)); while(n>=128){a.push((n&127)|128); n=Math.floor(n/128);} a.push(n); }
 function vRead(b,p){ let n=0,m=1,x; do{ if(p.i>=b.length) throw new Error('分享碼不完整'); x=b[p.i++]; n+=(x&127)*m; m*=128; }while(x&128); return n; }
-const idNum=id=>{const k=+String(id).slice(1); if(!/^n\d+$/.test(id)) throw new Error('節點 id 格式不支援：'+id); return k;};
+// 分享碼只存節點 id 結尾的數字（n123、s1_123 都存 123），讀取時再依盤面的 id 寫法還原（見 normBuildIds）
+const idNum=id=>{const m=/^(.*?)(\d+)$/.exec(String(id)); if(!m) throw new Error('節點 id 格式不支援：'+id); return +m[2];};
 function b64u(bytes){ let s=''; for(const x of bytes) s+=String.fromCharCode(x); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function unb64u(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; const bin=atob(s); return Uint8Array.from(bin,c=>c.charCodeAt(0)); }
 function encodeShare(){

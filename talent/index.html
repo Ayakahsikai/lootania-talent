@@ -2055,9 +2055,16 @@ const effShow=(s,r,ep)=>{ if(!KO()){ const e=effAt(s,r); return ep?toEP(e):e; } 
 const toEP=t=>t.replace(/消耗MP\s*([\d.]+)\s*[(（]\s*位移槽\s*[:：]\s*EP\s*[\d.]+\s*[)）]/g,'消耗EP$1').replace(/消耗MP/g,'消耗EP');
 const reqTxt=(r,st)=>{ const q=r.req||{}, out=[]; const c=(v,have,lbl)=>{ if(!v) return; out.push(`<span${v>have?' style="color:var(--warn)"':''}>${lbl==='Lv.'?'Lv.'+v:lbl+' '+v}</span>`); };
   c(q.level,st.level,'Lv.'); for(const [k,l] of SK_ATTR) c(q[k],st[k],l); return out.join(' | ')||'無需求'; };
-// 保留：技能保留% × max(0, 1 − 裝備全域保留效率 − 適用天賦效率) × max(0, 1 − 裝備專屬效率)，再乘符文倍率
+// 保留公式依天賦版本而定（boards/index.json 該版本的 "reserveFormula"）：
+//   "divide"（S1 起）：基礎保留 ÷ (1 ＋ 保留效用總和)，再乘符文倍率
+//       保留效用總和 ＝ 裝備全域保留效率 ＋ 適用天賦效率 ＋ 裝備專屬效率
+//   未設定（舊版）：技能保留% × max(0, 1 − 裝備全域保留效率 − 適用天賦效率) × max(0, 1 − 裝備專屬效率)，再乘符文倍率
 //   適用天賦效率 ＝ 天賦全域「保留效率」＋ 適用這個技能的天賦特化效率（例：增益技能保留效率），無上限
 //   裝備專屬效率 ＝ 貓眼耳環（會心之眼 50%）、白十字鎖甲（【荊棘】15~25%）
+const resFormula=()=>(verEntry(board.version)||{}).reserveFormula||'subtract';
+function resApply(base,eqG,tal,eqS){
+  if(resFormula()==='divide') return Math.max(0,base/(1+Math.max(0,eqG+tal+eqS)/100));
+  return Math.max(0,base*Math.max(0,1-(eqG+tal)/100)*Math.max(0,1-eqS/100)); }
 const EQ_CAT_SKILL='會心之眼', EQ_CAT_RES=50;   // 貓眼耳環：會心之眼保留效率 50%；白十字鎖甲：【荊棘】保留效率 15~25%
 // 符文的消耗／保留倍率：有效果文字就照文字（例：技能消耗x1.5、消耗與保留x1.5、改為消耗生命）；
 // 沒有效果資料的符文不計算，只有血魔法類（血法師）在資料補上前先用暫定值
@@ -2089,7 +2096,7 @@ function skResInfo(sk,r,row){ if(!r) return '';
     let glob=0,spec=0; try{ for(const t of totals().m.values()){ if(t.text||!t.slots[0]) continue; const val=+t.slots[0].value||0;
       if(t.stat==='保留效率'||t.stat==='技能保留效率') glob+=val; /* S1 起寫作「技能保留效率」 */ else if(skResSpecOK(t.stat,sk,tags)) spec+=val; } }catch(e){}
     const eqG=skCfg.eq.g||0, eqS=(skCfg.eq.cat&&sk.name===EQ_CAT_SKILL?EQ_CAT_RES:0)+(skCfg.eq.thorn&&[...tags].includes('荊棘')?skCfg.eq.thorn:0); const tal=glob+spec;   // 適用天賦效率（全域＋特化，無上限）
-    const eff=Math.max(0,base*Math.max(0,1-(eqG+tal)/100)*Math.max(0,1-eqS/100)), fin=eff*mulR;
+    const eff=resApply(base,eqG,tal,eqS), fin=eff*mulR;
     if(eff===base&&mulR===1&&asBuff==null) return '';
     return `<span class="rs">（保留 ${fmtN(fin)}% ${hp?'HP':unit}）</span>`; }
   m=/消耗(MP|HP|EP)\s*\{(\d+)\}/.exec(src);

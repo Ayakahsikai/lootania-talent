@@ -277,6 +277,16 @@ svg.ic.dim>image[data-faded]{opacity:1}
 .ictint.on{display:inline;mix-blend-mode:color;opacity:.9}
 .n.hasicon.reach{stroke:var(--accent);stroke-width:.4;stroke-opacity:.8}
 .n.hasicon.preview{stroke:var(--accent);stroke-width:.6;stroke-dasharray:1.2 .8}
+/* 投點預覽：退點（紅）／點數不足（紅） */
+.e.rmprev,.e.preview.over{stroke:#d8604f;stroke-dasharray:3 2;stroke-width:1.8}
+.n.rmprev,.n.preview.over{stroke:#d8604f;stroke-width:1.8}
+.n.hasicon.rmprev,.n.hasicon.preview.over{stroke:#d8604f;stroke-width:.7;stroke-dasharray:1.2 .8}
+.tip .hint{margin-top:4px;padding-top:4px;border-top:1px solid #3b3f7a;font-size:11.5px;color:#c9cbe8;text-align:center}
+.tip .hint.add{color:#7fd3e6}.tip .hint.bad{color:#f08a7a}
+.defstat{display:flex;gap:6px;flex-wrap:wrap}
+.defstat button{flex:1;min-width:52px;border:1px solid var(--c);background:transparent}
+.defstat button[aria-pressed="true"]{background:var(--c);color:#111;font-weight:600}
+.undo-row button{min-width:38px}
 .n.hasicon.start{stroke:var(--start);stroke-width:.7}
 .n.hasicon.hit{stroke:#4fd6e8;stroke-width:1}
 .n.hasicon.sel,.n.hasicon:hover{stroke:#fff;stroke-width:.6}
@@ -474,8 +484,11 @@ svg.ic.dim>image[data-faded]{opacity:1}
       <h2>投點</h2>
       <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
         <label class="ed-only"><input type="checkbox" id="ruleConn" checked> 需與已投節點或起點相連</label>
-        <label><input type="checkbox" id="autoPick"> 同類節點自動套用上次的選擇（不跳視窗）</label>
-        <div class="row"><button id="clearAll">全部重置</button></div>
+        <div><div class="note" style="margin-bottom:4px">過路點預設屬性</div><div class="defstat" id="defStat"></div>
+          <p class="note" style="margin-top:4px">投點路徑上的過路點會套用這個屬性；點已投的過路點可改選。</p></div>
+        <label hidden><input type="checkbox" id="autoPick"> 同類節點自動套用上次的選擇（不跳視窗）</label>
+        <div class="row undo-row"><button id="pUndo" title="復原（Ctrl+Z）" aria-label="復原" disabled>↶</button><button id="pRedo" title="重做（Ctrl+Y）" aria-label="重做" disabled>↷</button><button id="clearAll">全部重置</button></div>
+        <p class="note">點遠處的天賦會自動連出最短路徑；點已投的天賦會退掉它和因此斷開的天賦。觸控：點一下預覽，再點一次執行。</p>
       </div>
       <div id="pickInfo" hidden style="margin-top:8px"></div>
     </section>
@@ -734,6 +747,8 @@ const LS='lootania-talent-board-v1', LS_B='lootania-talent-build-v1';
 try{ for(const k of ['talent-board-v1','talent-build-v1','ver-skip-v1','stage-open-v1']){ const nk='lootania-'+k, ok='tli-'+k;
   if(localStorage.getItem(nk)==null){ const v=localStorage.getItem(ok); if(v!=null) localStorage.setItem(nk,v); } } }catch(e){}
 let mode = 'play', tool = 'select', sel = null, linkFrom = null, preview = null, pendingRemoval = null;
+const playHist=[], playFuture=[];   // 投點的復原／重做
+let hoverKey='';
 const hist = [];
 
 let geomVer=0;
@@ -897,18 +912,19 @@ function renderIcons(){
 const dom={ver:-1,board:null,eEls:[],nEls:[],eCls:[],nCls:[],nSty:[]};
 function render(){
   const pe = preview? new Set(preview.edges):null, pn = preview? new Set(preview.nodes):null;
+  const prvCls = !preview?'':preview.kind==='remove'?' rmprev':(' preview'+(preview.over?' over':''));
   const sq=searchQ; svg.classList.toggle('searching',!!sq);
   // 投點模式下盤面幾何不變：只更新有變的 class/style，不重建 2000+ 個 SVG 元素
   const full = mode!=='play' || dom.ver!==geomVer || dom.board!==board || dom.eEls.length!==board.edges.length || dom.nEls.length!==board.nodes.length;
   const eCls=board.edges.map((e,i)=>{
-    let c='e'; if(alloc.has(e.from)&&alloc.has(e.to))c+=' on'; if(pe&&pe.has(i))c+=' preview';
+    let c='e'; if(alloc.has(e.from)&&alloc.has(e.to))c+=' on'; if(pe&&pe.has(i))c+=prvCls;
     if(sel&&mode==='edit'&&(e.from===sel||e.to===sel)) c+=' pick'; return c; });
   const nCls=[], nSty=[];
   for(const n of board.nodes){
     let c='n '+n.kind;
     if(mode==='edit'&&$('markEmpty').checked&&!isJunction(n)) c+=hasContent(n)?' filled':' empty';
-    if(alloc.has(n.id)){c+=' on'; if(C(n).choice&&!hasPick(n.id))c+=' needpick';}
-    else if(pn&&pn.has(n.id))c+=' preview';
+    if(alloc.has(n.id)){c+=' on'; if(C(n).choice&&!hasPick(n.id))c+=' needpick'; if(pn&&pn.has(n.id))c+=prvCls;}
+    else if(pn&&pn.has(n.id))c+=prvCls;
     if(board.startIds.includes(n.id))c+=' start';
     if(n.id===sel||n.id===linkFrom)c+=' sel';
     if(sq){ if(searchSet.has(n.id)) c+=' hit'+(n.id===searchCur?' cur':''); else c+=' dim'; }
@@ -1076,7 +1092,8 @@ function showTip(id,ev){
   if(cc.choice){const k=picks.get(n.id);
     mods+=`<div class="k">${esc(cc.choice.title||'可選擇')}（擇一）</div>`+cc.choice.options.map((o,i)=>`<div class="${i===k&&alloc.has(n.id)?'opt-on':''}">${i===k&&alloc.has(n.id)?'✓ ':'・'}${esc(o.label||'選項'+(i+1))}${o.modifiers.length?'：'+o.modifiers.map(m=>esc(fmtMod(m))+condChips(statClass(m.stat).conds)).join('、'):''}</div>`).join('');}
   if(!mods) mods='<div class="k">內容尚未設定</div>';
-  tip.innerHTML=PLAYER?`<b>${esc(dispName(n)||'天賦')}</b>${mods}`:`<b>${esc(dispName(n)||n.id)}</b>${mods}<div class="k">${n.id} · ${n.kind}</div>`;
+  const h=playHint(n.id), hint=h?`<div class="hint ${h.c||''}">${esc(h.t)}</div>`:'';
+  tip.innerHTML=PLAYER?`<b>${esc(dispName(n)||'天賦')}</b>${mods}${hint}`:`<b>${esc(dispName(n)||n.id)}</b>${mods}<div class="k">${n.id} · ${n.kind}</div>${hint}`;
   const r=$('stage').getBoundingClientRect(); tip.hidden=false;
   let x=ev.clientX-r.left+14, y=ev.clientY-r.top+14;
   if(x+tip.offsetWidth>r.width-8)x=ev.clientX-r.left-tip.offsetWidth-14;
@@ -1151,60 +1168,84 @@ function orphansAfterRemoving(id){
   while(q.length){const u=q.shift();for(const v of adj.get(u)) if(rest.has(v)&&!seen.has(v)){seen.add(v);q.push(v);}}
   return [...rest].filter(x=>!seen.has(x));
 }
+/* 投點操作比照官網天賦書：
+ * 點起點＝選職業（已投點時先確認）；點未投節點＝沿最短路徑投點（點數不足就不投）；
+ * 點已投節點＝退掉它和因此斷開的節點（滑鼠移上去時先以紅色預覽）；點已投的擇一節點＝改選屬性或退掉。
+ * 路徑上的擇一節點自動套用「過路點預設屬性」。觸控：第一下預覽、同一點再按一下執行。 */
+function removalSet(id){ if(!alloc.has(id)||isStart(id)) return null; const conn=$('ruleConn').checked; return [id,...(conn&&board.startIds.length?orphansAfterRemoving(id):[])]; }
+function leftPts(){ return capPts()-spent(); }
+function playHint(id){
+  if(mode!=='play'||!id) return null;
+  const conn=$('ruleConn').checked;
+  if(conn&&isStart(id)) return alloc.has(id)?{t:'目前的起點（不消耗點數）'}:{t:'點擊選擇此起點'};
+  if(conn&&!hasStart()) return {t:'請先選擇起點',c:'bad'};
+  if(alloc.has(id)){ const rm=removalSet(id)||[]; const pts=rm.filter(x=>!isStart(x)).length;
+    return C(byId.get(id)).choice?{t:'點擊改選屬性或退掉'}:{t:`點擊退掉：共 ${pts} 點`,c:'bad'}; }
+  if(!conn) return {t:`點擊投點：+1 點`,c:'add'};
+  const adjOn=[...adj.get(id)].some(m=>alloc.has(m));
+  const p=adjOn?[id]:shortestPath(id);
+  if(!p) return {t:'無法從目前的天賦連過去',c:'bad'};
+  const cost=p.filter(x=>!isStart(x)).length, left=leftPts();
+  return cost>left?{t:`點數不足：需要 ${cost} 點，剩 ${Math.max(0,left)} 點`,c:'bad'}:{t:`點擊投點：+${cost} 點`,c:'add'};
+}
+/* 投點的復原／重做（只記投點與擇一選擇） */
+function playSnap(){ return {alloc:new Set(alloc),picks:new Map(picks)}; }
+function pushPlay(){ playHist.push(playSnap()); if(playHist.length>200) playHist.shift(); playFuture.length=0; updUndoBtns(); }
+function playUndo(){ if(!playHist.length){toast('沒有可復原的步驟');return;} playFuture.push(playSnap()); const s=playHist.pop(); alloc=s.alloc; picks=s.picks; afterPlayRestore(); }
+function playRedo(){ if(!playFuture.length){toast('沒有可重做的步驟');return;} playHist.push(playSnap()); const s=playFuture.pop(); alloc=s.alloc; picks=s.picks; afterPlayRestore(); }
+function afterPlayRestore(){ pickQueue=[]; pendingBatch=null; $('picker').hidden=true; preview=null; hoverKey=''; updUndoBtns(); render(); scheduleSave(); }
+function updUndoBtns(){ const u=$('pUndo'), r=$('pRedo'); if(u) u.disabled=!playHist.length; if(r) r.disabled=!playFuture.length; }
+function chooseStart(id){
+  const cur=board.startIds.find(x=>alloc.has(x))||'';
+  if(id===cur) return;
+  const n=spent();
+  const go=()=>{ pushPlay(); setStart(id); scheduleSave(); };
+  if(n>0){ askConfirm('切換起點',`切換起點會清除目前已投的 ${n} 點，確定嗎？`,'切換並清除','取消',go); return; }
+  go();
+}
 function clickPlay(id){
   const conn=$('ruleConn').checked;
-  if(conn&&isStart(id)){ toast(alloc.has(id)?'要更換起點請用左上角的下拉選單':(hasStart()?'不能同時點選其他起點，要更換請用左上角的下拉選單':'請從左上角的下拉選單選擇起點')); return; }
-  if(alloc.has(id)&&C(byId.get(id)).choice){
-    // end of the allocated branch: remove directly; otherwise (later nodes depend on it) let the player change the pick
-    if(conn&&board.startIds.length&&orphansAfterRemoving(id).length){ openPicker(id); return; }
-    removeAlloc(id); return; }
-  if(alloc.has(id)){ removeAlloc(id); return; }
+  if(conn&&isStart(id)){ if(alloc.has(id)) toast('這是目前的起點'); else chooseStart(id); return; }
+  if(alloc.has(id)&&C(byId.get(id)).choice){ openPicker(id); return; }
+  if(alloc.has(id)){ refund(removalSet(id)||[id]); return; }
   allocClick(id,conn);
+}
+function refund(ids){
+  ids=ids.filter(x=>alloc.has(x)&&!isStart(x)); if(!ids.length) return;
+  pushPlay(); ids.forEach(x=>{alloc.delete(x);picks.delete(x);});
+  preview=null; hoverKey=''; render(); scheduleSave();
+  toast(`已退掉 ${ids.length} 點`);
 }
 function nodeSummary(id){
   const n=byId.get(id), c=C(n); const parts=(c.modifiers||[]).map(fmtMod);
   if(c.choice){ const k=picks.get(id); const o=k!=null?c.choice.options[k]:null; if(o) parts.push(...(o.modifiers.length?o.modifiers.map(fmtMod):[o.label])); }
   return {name:dispName(n)||'天賦', text:parts.join('、')};
 }
-function removalHTML(ids){
-  const g=new Map();
-  for(const id of ids){ if(isStart(id)) continue; const s=nodeSummary(id); const k=s.name+'|'+s.text; const e=g.get(k)||{...s,count:0}; e.count++; g.set(k,e); }
-  const pts=ids.filter(x=>!isStart(x)).length;
-  return `會一併取消以下 <span class="cnt">${pts}</span> 點天賦：<ul>${[...g.values()].map(e=>`<li><b>${esc(e.name)}${e.count>1?` ×${e.count}`:''}</b>${e.text?`<span>${esc(e.text)}</span>`:''}</li>`).join('')}</ul>`;
-}
-function removeAlloc(id){
-  const conn=$('ruleConn').checked;
-  {
-    if(conn && board.startIds.length){
-      const orphans=orphansAfterRemoving(id);
-      if(orphans.length){
-        pendingRemoval=[id,...orphans]; pendingAction=null; $('confirmYes').textContent='一併移除';
-        $('confirmTitle').textContent='取消投點'; $('confirmMsg').innerHTML=removalHTML([id,...orphans]);
-        $('confirm').hidden=false; return;
-      }
-    }
-    alloc.delete(id); picks.delete(id); render(); return;
-  }
-}
 function allocClick(id,conn){
   if(!conn){allocate([id]);return;}
   if(!board.startIds.length){toast('尚未設定起點：到「編輯盤面」選取節點並設為起點');return;}
   if(!hasStart()){
-    toast('請先從左上角的下拉選單選擇起點');return;
+    toast('請先選擇起點（點盤面上的起點，或用左上角的下拉選單）');return;
   }
-  if([...adj.get(id)].some(m=>alloc.has(m))&&!isStart(id)){allocate([id]);return;}
-  const p=shortestPath(id);
-  if(!p){toast('此節點無法從已投節點連到');return;}
-  const cost=p.filter(x=>!isStart(x)).length;
-  preview=null; allocate(p); toast(`沿最短路徑投入 ${cost} 點`);
+  const p=([...adj.get(id)].some(m=>alloc.has(m))&&!isStart(id))?[id]:shortestPath(id);
+  if(!p){toast('無法從目前的天賦連過去');return;}
+  const cost=p.filter(x=>!isStart(x)).length, left=leftPts();
+  if(cost>left){toast(`點數不足：需要 ${cost} 點，剩 ${Math.max(0,left)} 點`);return;}
+  preview=null; hoverKey=''; allocate(p); if(cost>1) toast(`沿最短路徑投入 ${cost} 點`);
 }
 let pendingBatch=null;
+/* 過路點預設屬性：每台瀏覽器記住自己的選擇 */
+const LS_DEFSTAT='lootania-defstat-v1', DEF_STATS=['力量','敏捷','智力','幸運'];
+let defStat='力量'; try{ const v=localStorage.getItem(LS_DEFSTAT); if(DEF_STATS.includes(v)) defStat=v; }catch(e){}
+function defPickIdx(id){ const c=C(byId.get(id)); if(!c.choice) return -1; return c.choice.options.findIndex(o=>(o.label||'')===defStat||(o.modifiers||[]).some(m=>m.stat===defStat)); }
+function renderDefStat(){ const b=$('defStat'); if(!b) return;
+  b.innerHTML=DEF_STATS.map(s=>`<button data-s="${s}" aria-pressed="${s===defStat}" style="--c:${STAT_COLORS[s]}">${s}</button>`).join(''); }
 function allocate(ids){
-  { const add=ids.filter(x=>!alloc.has(x)&&!isStart(x)).length, cur=spent(), cap=capPts();
-    if(add&&cur+add>cap) setTimeout(()=>toast(`已投 ${cur+add} 點，超過上限 ${cap} 點（Lv ${prog().maxLevel} ＋任務）${cur+add-cap} 點`),0); }
+  pushPlay();
   const undoState={alloc:new Set(alloc),picks:new Map(picks)};
   ids.forEach(x=>alloc.add(x));
   const need=ids.filter(x=>{const c=C(byId.get(x));return c.choice&&c.choice.options.length&&!hasPick(x);});
+  for(const x of need){ const k=defPickIdx(x); if(k>=0) picks.set(x,k); }
   if($('autoPick').checked){
     let n=0; for(const x of need){const k=lastPick[pickKey(x)]; if(k!=null&&C(byId.get(x)).choice.options[k]){picks.set(x,k);n++;}}
     if(n) toast(`已自動套用上次的選擇（${n} 個節點）`);
@@ -1224,10 +1265,11 @@ function openPicker(id){
   $('pkOpts').innerHTML=c.choice.options.map((o,k)=>`<button data-k="${k}" aria-pressed="${k===cur}" style="background:${optColor(o,k)}" title="${esc(o.modifiers.map(fmtMod).join('、'))}">${esc(o.label||'選項'+(k+1))}</button>`).join('');
   const same=pickQueue.filter(x=>pickKey(x)===key).length;
   $('pkBulkRow').hidden=!same; $('pkBulkN').textContent=same; $('pkBulk').checked=true;
-  $('pkHint').hidden=false; $('pkHint').textContent=cur!=null?`預設為上次的選擇「${c.choice.options[cur]?.label||''}」，按 Enter 確定`:($('autoPick').checked?'這次的選擇會成為同類節點的預設，之後自動套用':'');
+  $('pkHint').hidden=hasPick(id); $('pkHint').textContent=cur!=null?`預設為上次的選擇「${c.choice.options[cur]?.label||''}」，按 Enter 確定`:($('autoPick').checked?'這次的選擇會成為同類節點的預設，之後自動套用':'');
   const fresh=!hasPick(id)&&!!pendingBatch;
   $('pkLater').textContent=hasPick(id)?'不變更':(fresh?'取消':'稍後選擇');
   $('pkRemove').hidden=!alloc.has(id)||fresh;
+  if(!fresh&&alloc.has(id)) $('pkRemove').textContent=`退掉這個點（共 ${(removalSet(id)||[]).filter(x=>!isStart(x)).length} 點）`;
   $('picker').dataset.fresh=fresh?'1':'';
   $('picker').dataset.id=id; $('picker').hidden=false; $('tip').hidden=true;
   ($('pkOpts').querySelector('button[aria-pressed="true"]')||$('pkOpts').querySelector('button'))?.focus();
@@ -1235,12 +1277,13 @@ function openPicker(id){
 function closePicker(){ $('picker').hidden=true; if(!pickQueue.length) pendingBatch=null; render(); nextPick(); }
 function cancelBatch(){
   $('picker').hidden=true; pickQueue=[];
-  if(pendingBatch){ alloc=pendingBatch.alloc; picks=pendingBatch.picks; pendingBatch=null; toast('未選擇屬性，已取消這次投點'); }
+  if(pendingBatch){ alloc=pendingBatch.alloc; picks=pendingBatch.picks; pendingBatch=null; playHist.pop(); updUndoBtns(); toast('未選擇屬性，已取消這次投點'); }
   render();
 }
 $('pkOpts').onclick=ev=>{const b=ev.target.closest('button'); if(!b)return;
   const id=$('picker').dataset.id, k=+b.dataset.k, key=pickKey(id);
-  picks.set(id,k); lastPick[key]=k;
+  if(hasPick(id)&&picks.get(id)!==k) pushPlay();
+  picks.set(id,k); lastPick[key]=k; scheduleSave();
   if(!$('pkBulkRow').hidden&&$('pkBulk').checked){ pickQueue=pickQueue.filter(x=>{ if(pickKey(x)===key){picks.set(x,k);return false;} return true; }); }
   closePicker();};
 $('pkLater').onclick=()=>{ if($('picker').dataset.fresh) cancelBatch(); else closePicker(); };
@@ -1254,7 +1297,7 @@ addEventListener('pointerdown',ev=>{
   $('pkLater').click();
 },true);
 addEventListener('click',ev=>{ if(swallowClick){ swallowClick=false; if(!$('picker').contains(ev.target)&&!$('confirm').contains(ev.target)){ ev.stopPropagation(); ev.preventDefault(); } } },true);
-$('pkRemove').onclick=()=>{ const id=$('picker').dataset.id; $('picker').hidden=true; pickQueue=[]; pendingBatch=null; removeAlloc(id); };
+$('pkRemove').onclick=()=>{ const id=$('picker').dataset.id; $('picker').hidden=true; pickQueue=[]; pendingBatch=null; refund(removalSet(id)||[id]); };
 function totals(){
   const m=new Map(); let un=0;
   for(const id of alloc){const n=byId.get(id); if(!n) continue; const list=[...(n.modifiers||[])];
@@ -1364,17 +1407,25 @@ $('condChips').addEventListener('click',e=>{
   if(e.target.closest('#condClr')){ activeConds.clear(); render(); return; }
   const b=e.target.closest('button[data-c]'); if(!b) return; const c=b.dataset.c;
   if(activeConds.has(c)) activeConds.delete(c); else activeConds.add(c); render(); });
-let hoverKey='';
 function hoverPlay(id){
-  if(mode!=='play'||!$('ruleConn').checked||!id||alloc.has(id)){hoverKey='';if(preview){preview=null;render();}return;}
+  if(mode!=='play'||!$('ruleConn').checked||!id||isStart(id)){hoverKey='';if(preview){preview=null;render();}return;}
   // 滑鼠在同一個節點上移動時不重算路徑（配點沒變就沿用上一次的預覽）
-  let sig=id+'|'+alloc.size; for(const x of alloc) sig+=','+x;
-  if(sig===hoverKey&&preview) return; hoverKey=sig;
-  const p=shortestPath(id);
-  if(!p||p.length<2){if(preview){preview=null;render();}return;}
+  let sig=id+'|'+alloc.size+'|'+spent(); for(const x of alloc) sig+=','+x;
+  if(sig===hoverKey) return; hoverKey=sig;
+  if(alloc.has(id)){
+    // 已投節點：紅色預覽會一起退掉的節點（擇一節點點下去是改選屬性，不預覽）
+    const rm=C(byId.get(id)).choice?null:removalSet(id);
+    if(!rm){ if(preview){preview=null;render();} return; }
+    const rs=new Set(rm);
+    preview={kind:'remove',nodes:rm,edges:board.edges.map((e,i)=>(rs.has(e.from)||rs.has(e.to))&&alloc.has(e.from)&&alloc.has(e.to)?i:-1).filter(i=>i>=0)};
+    render(); return;
+  }
+  const adjOn=[...adj.get(id)].some(m=>alloc.has(m));
+  const p=adjOn?[id]:shortestPath(id);
+  if(!p||!p.length){if(preview){preview=null;render();}return;}
   const s=new Set([...p,...alloc]);
   const pset=new Set(p);
-  preview={nodes:p,edges:edgesAmong(s).filter(i=>pset.has(board.edges[i].from)||pset.has(board.edges[i].to))};
+  preview={kind:'add',over:p.filter(x=>!isStart(x)).length>leftPts(),nodes:p,edges:edgesAmong(s).filter(i=>pset.has(board.edges[i].from)||pset.has(board.edges[i].to))};
   render();
 }
 
@@ -1403,6 +1454,9 @@ $('zOut').onclick=()=>zoomAt(1.3,vb.x+vb.w/2,vb.y+vb.h/2);
 $('zFit').onclick=()=>{vb={x:-340,y:-320,w:680,h:640};setVB();};
 
 let drag=null; // {type:'pan'|'node', ...}
+let touchArmed=null;
+svg.addEventListener('contextmenu',ev=>{ if(mode==='play') ev.preventDefault(); });
+svg.addEventListener('auxclick',ev=>{ if(ev.button===1) ev.preventDefault(); });
 svg.addEventListener('pointerleave',()=>{$('tip').hidden=true;});
 svg.addEventListener('pointerdown',ev=>{$('tip').hidden=true;
   const t=ev.target, nid=t.dataset?.n, eidx=t.dataset?.e;
@@ -1435,8 +1489,16 @@ svg.addEventListener('pointerup',ev=>{
   if(!d)return;
   if(d.type==='node'){ if(!d.moved) hist.pop(); return; }
   if(d.moved) return;
-  if(d.nid){ sel=d.nid; if(mode==='play') clickPlay(d.nid); else render(); }
-  else { sel=null; linkFrom=null; render(); }
+  // 中鍵／右鍵只用來平移，放開時不投點
+  if(ev.pointerType==='mouse'&&ev.button!==0){ return; }
+  if(d.nid){
+    if(mode==='play'&&ev.pointerType!=='mouse'&&touchArmed!==d.nid&&!isStart(d.nid)){
+      // 觸控：第一下只預覽，同一點再按一下才執行
+      touchArmed=d.nid; sel=d.nid; hoverKey=''; showTip(d.nid,ev); hoverPlay(d.nid); return; }
+    touchArmed=null; sel=d.nid;
+    if(mode==='play'){ clickPlay(d.nid); if(ev.pointerType==='mouse'){ hoverKey=''; showTip(d.nid,ev); hoverPlay(d.nid); } else { $('tip').hidden=true; } }
+    else render(); }
+  else { touchArmed=null; sel=null; linkFrom=null; if(preview){preview=null;hoverKey='';} $('tip').hidden=true; render(); }
 });
 
 /* ---------- panel wiring ---------- */
@@ -1460,7 +1522,9 @@ document.addEventListener('keydown',ev=>{
   if(ev.key==='Escape'&&!$('confirm').hidden){ $('confirmNo').click(); return; }
   if(ev.key==='Escape'&&!$('picker').hidden){ if($('picker').dataset.fresh) cancelBatch(); else closePicker(); return;}
   if(typing) return;
-  if((ev.ctrlKey||ev.metaKey)&&ev.key==='z'&&mode==='edit'){ev.preventDefault();undo();}
+  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='z'&&mode==='edit'){ev.preventDefault();undo();}
+  else if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='z'&&mode==='play'){ev.preventDefault(); if(ev.shiftKey) playRedo(); else playUndo();}
+  else if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='y'&&mode==='play'){ev.preventDefault(); playRedo();}
   if((ev.key==='Delete'||ev.key==='Backspace')&&mode==='edit'&&sel){removeNode(sel);}
   if(ev.key==='Escape'){linkFrom=null;preview=null;render();}
 });
@@ -1475,12 +1539,15 @@ $('nextEmpty').onclick=()=>{
   sel=best.id; if(vb.w>260){const f=200/vb.w; vb.w*=f; vb.h*=f;} vb.x=best.x-vb.w/2; vb.y=best.y-vb.h/2; setVB(); render();
 };
 $('autoPick').onchange=()=>scheduleSave();
+$('defStat').addEventListener('click',e=>{ const b=e.target.closest('button[data-s]'); if(!b) return; defStat=b.dataset.s; try{localStorage.setItem(LS_DEFSTAT,defStat);}catch(err){} renderDefStat(); });
+renderDefStat();
+$('pUndo').onclick=playUndo; $('pRedo').onclick=playRedo;
 $('ruleConn').onchange=()=>{preview=null;if($('ruleConn').checked&&!board.startIds.length)toast('尚未設定起點，只能從已投節點往外延伸');render();};
 // 全部重置：清除投點、所有階段、總備註與技能頁，保留選好的起點
 $('clearAll').onclick=()=>{ const st=board.startIds.find(x=>alloc.has(x)), n=spent(), ns=stages.length;
   const hasNote=!!buildNote, hasSk=skUsed();
   if(!n&&!ns&&!hasNote&&!hasSk){ toast('目前沒有可重置的內容'); return; }
-  const go=()=>{ alloc.clear(); picks.clear(); if(st) alloc.add(st); pickQueue=[]; pendingBatch=null; $('picker').hidden=true;
+  const go=()=>{ if(n) pushPlay(); alloc.clear(); picks.clear(); if(st) alloc.add(st); pickQueue=[]; pendingBatch=null; $('picker').hidden=true;
     stages=[]; stEditing=null; buildNote=''; noteAuto=false; noteTab=null; skCfg=skBlank(); skFocus=null; skFocusSet=null; skFocusName=''; skDmg=null; skConv=null; renderNote();
     scheduleSave(); render(); if(skView) skRender(); toast(`已全部重置${st?'（起點保留）':''}`); };
   const what=[n?`投點（${n} 點）`:'',ns?`全部 <b>${ns}</b> 個階段（含階段備註與各階段技能）`:'',hasNote?'總備註':'',hasSk?'技能頁（技能、符文、裝備保留效率）':''].filter(Boolean);
@@ -1521,12 +1588,8 @@ function setStart(id){
   render(); if(id) toast(`已選擇起點「${dispName(byId.get(id))||id}」，不消耗點數`);
 }
 $('startSel').onchange=ev=>{
-  const id=ev.target.value; const cur=board.startIds.find(x=>alloc.has(x))||'';
-  if(id===cur) return;
-  const n=spent();
-  if(n>0){ pendingRemoval=null; pendingAction=()=>setStart(id); $('confirmYes').textContent='切換並清除';
-    $('confirmTitle').textContent='切換起點'; $('confirmMsg').textContent=`切換起點會清除目前已投的 ${n} 點，確定嗎？`; $('confirm').hidden=false; ev.target.value=cur; return; }
-  setStart(id);
+  const id=ev.target.value; ev.target.value=board.startIds.find(x=>alloc.has(x))||'';
+  chooseStart(id);
 };
 $('bgOp').oninput=()=>$('bg').setAttribute('opacity',$('bgOp').value/100);
 
@@ -1840,6 +1903,7 @@ async function fetchBoardNet(entry,label,quiet,retry){
 const BOARD_SHOW=new Set();   // 背景下載中、但畫面正在等它的檔案：顯示下載進度
 // keep the nodes that still exist and are still connected to the chosen start
 function carryBuild(prevAlloc,prevPicks){
+  playHist.length=0; playFuture.length=0; updUndoBtns();
   const st=board.startIds.find(x=>prevAlloc.includes(x)); alloc=new Set(); picks=new Map();
   if(!st) return prevAlloc.filter(x=>!isStart(x)).length;
   const want=new Set(prevAlloc.filter(x=>byId.has(x))); const seen=new Set([st]); const q=[st];
@@ -1851,6 +1915,7 @@ function carryBuild(prevAlloc,prevPicks){
 function useBoard(data,file,keep){
   const prevA=[...alloc], prevP=[...picks];
   BOARD=data; CUR_FILE=file||null; board=clone(BOARD); if(!Array.isArray(board.templates)) board.templates=defaultTemplates();
+  playHist.length=0; playFuture.length=0; updUndoBtns();
   alloc=new Set(); picks=new Map(); pickQueue=[]; pendingBatch=null; sel=null; $('picker').hidden=true; $('confirm').hidden=true;
   prog(); rebuild(); renderTplList(); renderVer(); renderProg(); renderVerSel();
   let lost=0; if(keep) lost=carryBuild(prevA,prevP);
@@ -1885,6 +1950,7 @@ async function openBuild(s){
 function applyBuild(s,quiet){
   if(!s||!Array.isArray(s.alloc)) throw new Error('不是配點檔案');
   const miss=s.alloc.filter(id=>!byId.has(id));
+  playHist.length=0; playFuture.length=0; updUndoBtns();
   { const st=s.alloc.find(id=>isStart(id)&&byId.has(id)); alloc=new Set(s.alloc.filter(id=>byId.has(id)&&(!isStart(id)||id===st))); } picks=new Map((s.picks||[]).filter(([id])=>alloc.has(id)));
   lastPick=s.lastPick||{}; $('autoPick').checked=s.autoPick3===true; pickQueue=[]; pendingBatch=null; $('picker').hidden=true;
   stages=cleanStages(s.stages); stEditing=null;

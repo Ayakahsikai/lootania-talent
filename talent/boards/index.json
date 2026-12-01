@@ -50,7 +50,8 @@
     {
       "version": "LOOTANIA S1",
       "file": "talentBoard_LOOTANIA_S1.json",
-      "note": "S1 記憶航線"
+      "note": "S1 記憶航線",
+      "reserveFormula": "divide"
     }
   ]
 }

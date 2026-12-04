@@ -301,6 +301,13 @@ svg.ic.dim>image[data-faded]{opacity:1}
 .n.hasicon.empty{stroke:#ff5d5d;stroke-width:1.2;stroke-dasharray:1.6 1}
 .n.dot{fill:#8f8f96}
 .n.dot.on{fill:#fff4d6;stroke:var(--accent);stroke-width:.3}
+.e.on.stray{stroke:#ff5a4a;stroke-dasharray:3 2;animation:strayBlink 1.2s ease-in-out infinite}
+.n.on.stray{stroke:#ff5a4a;stroke-width:2.4;stroke-dasharray:2 1.2;animation:strayBlink 1.2s ease-in-out infinite}
+.n.hasicon.on.stray{stroke:#ff5a4a;stroke-width:1.2;stroke-dasharray:1.2 .8}
+@keyframes strayBlink{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.e.on.stray,.n.on.stray{animation:none}}
+.stray-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#e07a68;font-size:13px}
+.stray-row button{margin-left:auto}
 .n.needpick{stroke:var(--warn);stroke-width:1.6;stroke-dasharray:1.5 1}
 .tip .opt-on{color:var(--accent)}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -496,7 +503,8 @@ svg.ic.dim>image[data-faded]{opacity:1}
           <p class="note" style="margin-top:4px">投點路徑上的過路點會套用這個屬性；點已投的過路點可改選。</p></div>
         <label hidden><input type="checkbox" id="autoPick"> 同類節點自動套用上次的選擇（不跳視窗）</label>
         <div class="row undo-row"><button id="pUndo" title="復原（Ctrl+Z）" aria-label="復原" disabled>↶</button><button id="pRedo" title="重做（Ctrl+Y）" aria-label="重做" disabled>↷</button><button id="clearAll">全部重置</button></div>
-        <p class="note">點遠處的天賦會自動連出最短路徑；點已投的天賦會退掉它和因此斷開的天賦。觸控：點一下預覽，再點一次執行。</p>
+        <div class="stray-row" id="strayRow" hidden><span id="strayTxt"></span><button id="strayFix">退掉未連線的點</button></div>
+        <p class="note">點遠處的天賦會自動連出最短路徑；點已投的天賦會退掉它和因此斷開的天賦；閃爍紅框的天賦沒有連到起點，可以單獨點掉，或按「退掉未連線的點」一次清除。觸控：點一下預覽，再點一次執行。</p>
       </div>
       <div id="pickInfo" hidden style="margin-top:8px"></div>
     </section>
@@ -927,14 +935,15 @@ function render(){
   const sq=searchQ; svg.classList.toggle('searching',!!sq);
   // 投點模式下盤面幾何不變：只更新有變的 class/style，不重建 2000+ 個 SVG 元素
   const full = mode!=='play' || dom.ver!==geomVer || dom.board!==board || dom.eEls.length!==board.edges.length || dom.nEls.length!==board.nodes.length;
+  const strays=mode==='play'?new Set(strayIds()):new Set();
   const eCls=board.edges.map((e,i)=>{
-    let c='e'; if(alloc.has(e.from)&&alloc.has(e.to))c+=' on'; if(pe&&pe.has(i))c+=prvCls;
+    let c='e'; if(alloc.has(e.from)&&alloc.has(e.to)){c+=' on'; if(strays.has(e.from)||strays.has(e.to))c+=' stray';} if(pe&&pe.has(i))c+=prvCls;
     if(sel&&mode==='edit'&&(e.from===sel||e.to===sel)) c+=' pick'; return c; });
   const nCls=[], nSty=[];
   for(const n of board.nodes){
     let c='n '+n.kind;
     if(mode==='edit'&&$('markEmpty').checked&&!isJunction(n)) c+=hasContent(n)?' filled':' empty';
-    if(alloc.has(n.id)){c+=' on'; if(C(n).choice&&!hasPick(n.id))c+=' needpick'; if(pn&&pn.has(n.id))c+=prvCls;}
+    if(alloc.has(n.id)){c+=' on'; if(strays.has(n.id))c+=' stray'; if(C(n).choice&&!hasPick(n.id))c+=' needpick'; if(pn&&pn.has(n.id))c+=prvCls;}
     else if(pn&&pn.has(n.id))c+=prvCls;
     if(board.startIds.includes(n.id))c+=' start';
     if(n.id===sel||n.id===linkFrom)c+=' sel';
@@ -960,6 +969,7 @@ function render(){
   }
   renderIcons();
   $('cnt').textContent=spent();
+  $('strayRow').hidden=!strays.size; if(strays.size) $('strayTxt').textContent=`有 ${strays.size} 點沒有連到起點`;
   $('startChip').hidden=!($('ruleConn').checked&&!hasStart()&&mode==='play');
   { const s=$('startSel'); const cur=board.startIds.find(x=>alloc.has(x))||'';
     const html=`<option value="">選擇起點…</option>`+board.startIds.map(id=>`<option value="${id}">${esc(dispName(byId.get(id))||id)}</option>`).join('');
@@ -1183,7 +1193,18 @@ function orphansAfterRemoving(id){
  * 點起點＝選職業（已投點時先確認）；點未投節點＝沿最短路徑投點（點數不足就不投）；
  * 點已投節點＝退掉它和因此斷開的節點（滑鼠移上去時先以紅色預覽）；點已投的擇一節點＝改選屬性或退掉。
  * 路徑上的擇一節點自動套用「過路點預設屬性」。觸控：第一下預覽、同一點再按一下執行。 */
-function removalSet(id){ if(!alloc.has(id)||isStart(id)) return null; const conn=$('ruleConn').checked; return [id,...(conn&&board.startIds.length?orphansAfterRemoving(id):[])]; }
+/* 連不到起點的已投節點（舊流派、版本更新改了連線等情況會出現）。只在「需相連」規則下計算 */
+function strayIds(){
+  if(!$('ruleConn').checked||!board.startIds.length) return [];
+  const seen=new Set(), q=board.startIds.filter(s=>alloc.has(s)); q.forEach(s=>seen.add(s));
+  while(q.length){const u=q.shift();for(const v of adj.get(u)) if(alloc.has(v)&&!seen.has(v)){seen.add(v);q.push(v);}}
+  return [...alloc].filter(x=>!seen.has(x)&&!isStart(x));
+}
+// 退掉一個點：它本身＋因此「新」斷開的點（原本就沒連上的不一起退，要退可用「退掉未連線的點」）
+function removalSet(id){ if(!alloc.has(id)||isStart(id)) return null; const conn=$('ruleConn').checked;
+  if(!conn||!board.startIds.length) return [id];
+  const before=new Set(strayIds()); return [id,...orphansAfterRemoving(id).filter(x=>!before.has(x))]; }
+function refundStrays(){ const ids=strayIds(); if(!ids.length){toast('沒有未連線的天賦');return;} refund(ids); }
 function leftPts(){ return capPts()-spent(); }
 function playHint(id){
   if(mode!=='play'||!id) return null;
@@ -1555,6 +1576,7 @@ renderDefStat();
 $('pUndo').onclick=playUndo; $('pRedo').onclick=playRedo;
 $('ruleConn').onchange=()=>{preview=null;if($('ruleConn').checked&&!board.startIds.length)toast('尚未設定起點，只能從已投節點往外延伸');render();};
 // 全部重置：清除投點、所有階段、總備註與技能頁，保留選好的起點
+$('strayFix').onclick=refundStrays;
 $('clearAll').onclick=()=>{ const st=board.startIds.find(x=>alloc.has(x)), n=spent(), ns=stages.length;
   const hasNote=!!buildNote, hasSk=skUsed();
   if(!n&&!ns&&!hasNote&&!hasSk){ toast('目前沒有可重置的內容'); return; }

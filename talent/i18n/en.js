@@ -948,6 +948,7 @@ window.LOOTANIA_TALENT_I18N.en = {
     "避免暈眩II": "Avoid Stun II",
     "對流血的目標暴擊率增幅": "Critical Rate Amplification against Bleeding targets",
     "流血及暴擊機率": "Bleed & Critical Chance",
+    "使用弓弩時可以在空中施放技能": "While wielding a Bow, you can cast skills in midair",
     "可以在空中使用弓弩攻擊": "You can attack with Bows while in midair",
     "空中射擊": "Midair Shot",
     "攻擊造成的中毒額外層數": "Extra Poison stacks from attacks",

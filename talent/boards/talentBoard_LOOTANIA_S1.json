@@ -7660,7 +7660,7 @@
    "confidence": "verified",
    "modifiers": [
     {
-     "stat": "可以在空中使用弓弩攻擊",
+     "stat": "使用弓弩時可以在空中施放技能",
      "value": 0,
      "unit": "text"
     }
